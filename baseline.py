@@ -30,6 +30,8 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from dotenv import load_dotenv
+load_dotenv()
 
 ROOT = Path(__file__).parent
 KB_DIR = ROOT / "kb"
