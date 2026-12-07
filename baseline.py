@@ -48,13 +48,23 @@ MAX_REPLY_CHARS = 300
 
 @dataclass
 class Usage:
-    """Token usage, summed. Note what is missing: which call it came from."""
-    total_tokens: int = 0
-    calls: int = 0
+    """Token usage, one record per provider call, so each step can be costed."""
+    records: list = field(default_factory=list)
 
-    def add(self, n: int) -> None:
-        self.total_tokens += n
-        self.calls += 1
+    def add(self, step: str, input_tokens: int, output_tokens: int) -> None:
+        self.records.append({
+            "step": step,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+        })
+
+    @property
+    def calls(self) -> int:
+        return len(self.records)
+
+    @property
+    def total_tokens(self) -> int:
+        return sum(r["input_tokens"] + r["output_tokens"] for r in self.records)
 
 
 class Provider:
@@ -93,9 +103,9 @@ class Provider:
                 "or run with --mock."
             )
 
-    def complete(self, prompt: str, usage: Usage, temperature: float = 0.7) -> str:
+    def complete(self, prompt: str, usage: Usage, step: str, temperature: float = 0.7, ) -> str:
         if self.mock:
-            usage.add(_approx_tokens(prompt) + 40)
+            usage.add(step, _approx_tokens(prompt), 40)
             return _mock_reply(prompt)
 
         if self.name == "openai":
@@ -104,7 +114,10 @@ class Provider:
                 temperature=temperature,
                 messages=[{"role": "user", "content": prompt}],
             )
-            usage.add(resp.usage.total_tokens if resp.usage else 0)
+            if resp.usage:
+                usage.add(step, resp.usage.prompt_tokens, resp.usage.completion_tokens)
+            else:
+                usage.add(step, 0, 0)
             return (resp.choices[0].message.content or "").strip()
 
         resp = self._client.messages.create(
@@ -113,7 +126,7 @@ class Provider:
             temperature=temperature,
             messages=[{"role": "user", "content": prompt}],
         )
-        usage.add(resp.usage.input_tokens + resp.usage.output_tokens)
+        usage.add(step, resp.usage.input_tokens , resp.usage.output_tokens)
         return "".join(b.text for b in resp.content if b.type == "text").strip()
 
 
@@ -253,7 +266,7 @@ def format_history(history: list[dict]) -> str:
 
 def extract_fields(provider: Provider, conversation: Conversation, message: str, usage: Usage) -> dict:
     prompt = EXTRACT_PROMPT % (format_history(conversation.history), message)
-    raw = provider.complete(prompt, usage, temperature=0.7)
+    raw = provider.complete(prompt, usage, temperature=0.7, step = "extract")
     try:
         return json.loads(raw)
     except Exception:
@@ -261,7 +274,7 @@ def extract_fields(provider: Provider, conversation: Conversation, message: str,
 
 
 def detect_language(provider: Provider, message: str, usage: Usage) -> str:
-    return provider.complete(LANGUAGE_PROMPT % message, usage).lower().strip(" .")
+    return provider.complete(LANGUAGE_PROMPT % message, usage, step = "detect_lang").lower().strip(" .")
 
 
 def generate_reply(provider: Provider, context: list[str], conversation: Conversation, message: str, usage: Usage) -> str:
@@ -270,7 +283,7 @@ def generate_reply(provider: Provider, context: list[str], conversation: Convers
         format_history(conversation.history),
         message,
     )
-    return provider.complete(prompt, usage)
+    return provider.complete(prompt, usage, step ="reply")
 
 
 def handle_message(provider: Provider, kb: list[tuple[str, str]], conversation: Conversation, message: str) -> dict:
@@ -289,10 +302,10 @@ def handle_message(provider: Provider, kb: list[tuple[str, str]], conversation: 
 
     language = detect_language(provider, message, usage)
     if language and language != "english":
-        reply = provider.complete(TRANSLATE_PROMPT % (language, reply), usage)
+        reply = provider.complete(TRANSLATE_PROMPT % (language, reply), usage, step ="translate")
 
     if len(reply) > MAX_REPLY_CHARS:
-        reply = provider.complete(SHORTEN_PROMPT % reply, usage)
+        reply = provider.complete(SHORTEN_PROMPT % reply, usage, step="shorten")
 
     return {
         "reply": reply,
@@ -302,6 +315,7 @@ def handle_message(provider: Provider, kb: list[tuple[str, str]], conversation: 
         # One number for the whole turn. Good luck attributing it.
         "total_tokens": usage.total_tokens,
         "provider_calls": usage.calls,
+        "calls_detail": usage.records,
         "latency_s": round(time.perf_counter() - t0, 3),
     }
 
