@@ -43,6 +43,25 @@ def check_reference_numbers(records: list[dict]) -> None:
                 print("WARNING", rec["id"], "number", n, "not found in", rec["kb_doc_ids"])
 
 
+def is_valid_phone(digits: str) -> bool:   
+    if digits== "9801122334":
+        return False
+    elif digits == "014512300":
+        return False
+    elif re.fullmatch(r"9[78]\d{8}",digits):
+        return True
+    elif re.fullmatch(r"01\d{7}",digits):
+        return True
+    else:
+        return False
+
+def check_phone_labels(records: list[dict])-> None:
+    for rec in records:
+        phone_label= rec["expected_lead_fields"]["phone"]
+        
+        if phone_label is not None and not is_valid_phone(phone_label):
+            print("Warning", rec["id"], rec["expected_lead_fields"]["phone"])
+
 def main() -> None:
     records = load_records()
     print("records:", len(records))
@@ -66,6 +85,7 @@ def main() -> None:
     print("Records with a lead field:",count_lead)
 
     check_reference_numbers(records)
+    check_phone_labels(records)
 
 
 if __name__ == "__main__":
