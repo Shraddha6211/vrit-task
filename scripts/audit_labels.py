@@ -1,11 +1,12 @@
 """Audit the hand-written labels in conversations.jsonl against the KB and business rules."""
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent          # scripts/ -> project root
 CONVERSATIONS = ROOT / "conversations.jsonl"
-
+KB_DIR = ROOT/"kb"
 
 def load_records() -> list[dict]:   
     records=[]
@@ -14,8 +15,32 @@ def load_records() -> list[dict]:
         rec=json.loads(line)
         records.append(rec)
     return records
-   
-    
+
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+ 
+def find_numbers(text: str) -> list[str]:
+    """Every number in the text, as plain ASCII digits: 'रु. ३,५००' -> ['3500'], '07:00' -> ['7', '0']."""
+    text = text.translate(DEVANAGARI_DIGITS)    
+    numbers = []
+    for raw in re.findall(r"\d[\d,]*", text):
+        cleaned = raw.strip(",").replace(",", "")
+        numbers.append(str(int(cleaned)))         
+    return numbers
+
+def check_reference_numbers(records: list[dict]) -> None:
+    """Warn when a number in a reference answer does not appear in the KB docs it cites."""
+    for rec in records:
+        answer = rec["reference_answer"]
+        if answer is None:
+            continue                                  
+        kb_numbers = []
+        for doc_id in rec["kb_doc_ids"]:
+            doc_text = (KB_DIR / doc_id).read_text(encoding="utf-8")
+            kb_numbers = kb_numbers + find_numbers(doc_text)     
+
+        for n in find_numbers(answer):                     
+            if n not in kb_numbers:                        
+                print("WARNING", rec["id"], "number", n, "not found in", rec["kb_doc_ids"])
 
 
 def main() -> None:
@@ -39,6 +64,8 @@ def main() -> None:
         if any(v is not None for v in rec["expected_lead_fields"].values()):
             count_lead +=1
     print("Records with a lead field:",count_lead)
+
+    check_reference_numbers(records)
 
 
 if __name__ == "__main__":
