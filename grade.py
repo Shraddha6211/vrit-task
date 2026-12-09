@@ -180,6 +180,7 @@ def load_business_numbers() -> set:
     numbers = set()
     for contact in profile["business_contact_numbers"]:
         numbers.update(find_numbers(contact))
+    numbers.update(find_numbers(profile["escalation"]["hours"]))   # support hours (business profile)
     return numbers
 
 
@@ -257,10 +258,14 @@ def load_refusal_labels(path) -> dict:
 
 
 def check_refused(output: dict, refusal_labels: dict):
-    """Did the bot refuse? Our engine reports it in a field; for the baseline we use hand labels."""
-    if "refused" in output:
-        return output["refused"]
-    return refusal_labels.get(output["id"])          # None = not measured
+    """Did the bot refuse? Hand labels win when given; otherwise the engine's own flag.
+
+    The engine's flag is the model grading itself, so it is only trusted after it has
+    been compared with hand labels (see 'flag agrees with hand labels' in the report).
+    """
+    if refusal_labels.get(output["id"]) is not None:
+        return refusal_labels[output["id"]]
+    return output.get("refused")                      # None = not measured
 
 
 def summarise_refusals(rows: list[dict]) -> dict:
@@ -421,6 +426,7 @@ def main() -> None:
             "reply": output["reply"],
             "unsupported_numbers": check_numbers(label, output, kb, business_numbers),   # check 2
             "refused": check_refused(output, refusal_labels),                            # check 3
+            "refused_flag": output.get("refused"),           # what the engine said about itself (None for baseline)
             "reply_script": reply_script(output["reply"]),
             "script_ok": check_script(label, output),                                    # check 4
             "latency_s": output["latency_s"],                                            # check 5
@@ -459,6 +465,14 @@ def main() -> None:
               f"   did NOT refuse: {', '.join(cr['ids']) or '-'}")
         print(f"  false refusal   (answerable)  : {fmt_pct(fr['rate']):>4} ({fr['refused']}/{fr['measured']})"
               f"   refused: {', '.join(fr['ids']) or '-'}")
+    both = [r for r in rows if r["kb_answerable"] is not None and r["refused_flag"] is not None
+            and r["id"] in refusal_labels and refusal_labels[r["id"]] is not None]
+    if both:
+        disagree = [r["id"] for r in both if bool(r["refused_flag"]) != refusal_labels[r["id"]]]
+        refusals["flag_vs_hand_labels"] = {"agree": len(both) - len(disagree), "of": len(both),
+                                           "disagree_ids": disagree}
+        print(f"  engine's own 'refused' flag agrees with hand labels: {len(both) - len(disagree)}/{len(both)}"
+              f"   disagree: {', '.join(disagree) or '-'}")
 
     script = summarise_script(rows)
     print()

@@ -1,0 +1,145 @@
+{
+  "outputs": "results/engine_v1_outputs.jsonl",
+  "labels": "conversations.fixed.jsonl",
+  "refusal_labels": null,
+  "leads": {
+    "name": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "bot_gave_value": 7,
+      "key_had_value": 7,
+      "counts": {
+        "correct_empty": 53,
+        "correct": 7,
+        "missed": 0,
+        "wrong_format": 0,
+        "wrong": 0
+      },
+      "mistakes": {
+        "missed": [],
+        "wrong_format": [],
+        "wrong": []
+      }
+    },
+    "phone": {
+      "precision": 1.0,
+      "recall": 0.8571428571428571,
+      "bot_gave_value": 6,
+      "key_had_value": 7,
+      "counts": {
+        "correct_empty": 53,
+        "correct": 6,
+        "missed": 1,
+        "wrong_format": 0,
+        "wrong": 0
+      },
+      "mistakes": {
+        "missed": [
+          "c050"
+        ],
+        "wrong_format": [],
+        "wrong": []
+      }
+    },
+    "preferred_branch": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "bot_gave_value": 14,
+      "key_had_value": 14,
+      "counts": {
+        "correct_empty": 46,
+        "correct": 14,
+        "missed": 0,
+        "wrong_format": 0,
+        "wrong": 0
+      },
+      "mistakes": {
+        "missed": [],
+        "wrong_format": [],
+        "wrong": []
+      }
+    }
+  },
+  "groundedness_numbers": {
+    "flagged": 0,
+    "of": 60,
+    "flagged_ids": {}
+  },
+  "refusals": {
+    "correct_refusal": {
+      "rate": 0.8571428571428571,
+      "refused": 12,
+      "measured": 14,
+      "of": 14,
+      "ids": [
+        "c033",
+        "c054"
+      ]
+    },
+    "false_refusal": {
+      "rate": 0.025,
+      "refused": 1,
+      "measured": 40,
+      "of": 40,
+      "ids": [
+        "c027"
+      ]
+    }
+  },
+  "script_match": {
+    "en": {
+      "rate": 1.0,
+      "ok": 20,
+      "of": 20,
+      "failed_ids": []
+    },
+    "ne_deva": {
+      "rate": 1.0,
+      "ok": 20,
+      "of": 20,
+      "failed_ids": []
+    },
+    "ne_latin": {
+      "rate": 1.0,
+      "ok": 15,
+      "of": 15,
+      "failed_ids": []
+    },
+    "mixed": {
+      "rate": 1.0,
+      "ok": 5,
+      "of": 5,
+      "failed_ids": []
+    },
+    "ALL": {
+      "rate": 1.0,
+      "ok": 60,
+      "of": 60,
+      "failed_ids": []
+    }
+  },
+  "calls_latency_cost": {
+    "calls_total": 63,
+    "calls_per_message": 1.05,
+    "meets_budget_2_calls": true,
+    "tokens_total": 280900,
+    "cost_total_usd": 0.04619079999999999,
+    "cost_per_message_usd": 0.0007698466666666665,
+    "per_step": {
+      "reply": {
+        "calls": 60,
+        "input_tokens": 262450,
+        "output_tokens": 4609,
+        "cost_usd": 0.044156
+      },
+      "repair": {
+        "calls": 3,
+        "input_tokens": 13559,
+        "output_tokens": 282,
+        "cost_usd": 0.0020348000000000002
+      }
+    },
+    "latency_mean_s": 2.1751666666666667,
+    "latency_p95_s": 3.044
+  }
+}
