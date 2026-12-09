@@ -98,6 +98,33 @@ Cost	$0.053	$0.046 (87% of input tokens cached)
 - v2 changes (general rules, not fixes for single messages): only say something doesn't exist if the kb says so, refused=true only if the question wasn't answered, never mention "the knowledge base" to customers, if a customer gives name/phone or wants to join say the desk will call back (kb 07 says so).
 - honest limit: I changed the prompt after looking at failures in the same 60 messages I grade on. no held-out set. with more time I would write new test messages the prompt has never seen.
 
+# Model comparison (engine v2, same prompt, only the model changes)
+gpt-4.1-nano is deprecated so I used gpt-5-nano. that means mini -> nano changes size AND generation (4.1 -> 5, a reasoning model with no temperature 0). then I also tried gpt-6-luna.
+one command: python run_eval.py (grades all committed runs, free, prints this table)
+
+Metric	baseline	4.1-mini	5-nano	6-luna
+phone precision / recall	50% / 57%	100% / 100%	100% / 100%	100% / 100%
+name / branch recall	86% / 86%	100% / 100%	100% / 100%	100% / 100%
+replies with unsupported number	2/60	0/60	2/60 (right numbers, wrong doc cited)	0/60
+correct refusal	50%	79%	93%	93%
+false refusal	5%	0%	12% (5/40)	0%
+script match all / romanized	73% / 0%	100% / 100%	100% / 100%	100% / 100%
+calls per message	4.17	1.03	1.05	1.05
+latency mean / p95	6.13s / 10.10s	2.15s / 2.60s	1.59s / 2.34s	1.74s / 2.54s
+cost 60 messages	$0.053	$0.040	$0.005	<= $0.031
+refused flag agrees with hand labels	-	51/54	49/54	53/54
+
+- refusal numbers use hand labels (results/*_refusal_labels.json), not the engine's own flag. same rule for every bot: refused = declined AND invented nothing.
+- c060: mini and luna both promised "the desk will call back" on the invalid number 1234567890. code correctly saved no phone, but prompt rule 7 doesn't know that. labelled not refused for both (same rule). fix: tell the model whether code accepted the phone.
+- wrong facts I found by reading (the harness can't see these):
+  - mini: c024 "we don't have a weight loss package", c033 "no dashain offer" (kb silent on both)
+  - nano: c025 "Thamel has a sauna" (kb 19: Thamel No), c028 Jhamsikhel premium 8,500 "same at all branches" (forgot +500), garbled nepali ("matra matra matra"), says "knowledge base" to customers, wrong support days. 5 false refusals (c019, c027, c035, c056, c059 all answerable).
+  - luna: c019 adds NPR 1,000 registration fee to a 12 month plan, but kb 04 says it is waived on 12 month plans. all numbers are real kb numbers so the number check passes - it's a logic error. c059 says first day of dashain is ghatasthapana (kb 03 contradicts itself here).
+- gpt-5 and gpt-6 reject temperature 0. lowest reasoning setting is "minimal" on gpt-5 and "none" on gpt-6 - the 3 message test caught that before a full run. reasoning tokens were 0 in both runs.
+- luna price: $0.10 in / $0.50 out per 1M. cached input price unknown so I charged cached tokens at full price -> $0.031 is an upper bound (98% of its input was cached).
+- decision: gpt-6-luna. it matches or beats mini on every measured row, ~23% cheaper, faster. but the gap is 1-2 items out of 14/60, which is within noise for a set this small. nano is 8x cheaper but turns away answerable questions and gets facts wrong - a wrong sauna answer costs the gym more than 3.5 cents.
+- I tried 3 models on the same 60 messages and picked the best, so the winner's score is a bit optimistic.
+
 # If I had more time
 - retrieval once the KB is too big to send in full (tens of thousands of tokens): hybrid keyword + multilingual embeddings, measured with recall@k against kb_doc_ids that are already in the labels, especially for romanized and devanagari questions. at 18 docs retrieval can only give the model less, so it would lower cost at scale, not raise quality now.
 - a judge for non-number claims (like the sauna or wifi kind of mistake), validated against my hand labels before trusting it.

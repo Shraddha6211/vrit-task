@@ -12,8 +12,9 @@ looks at the labels.
 
 Usage:
     python engine.py --mock --limit 3                       # free, no API key
-    python engine.py --out results/engine_outputs.jsonl     # full run, gpt-4.1-mini
-    python engine.py --model gpt-5-nano --out results/engine_nano_outputs.jsonl
+    python engine.py --out results/my_run_outputs.jsonl     # full run, gpt-6-luna (default)
+    python engine.py --model gpt-4.1-mini --out results/my_mini_outputs.jsonl
+    (or simply: python run_eval.py --run gpt-6-luna   - runs and grades in one command)
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ KB_DIR = ROOT / "kb"
 CONVERSATIONS = ROOT / "conversations.jsonl"
 PROFILE = json.loads((ROOT / "business_profile.json").read_text(encoding="utf-8"))
 
-DEFAULT_MODEL = "gpt-4.1-mini"
+DEFAULT_MODEL = "gpt-6-luna"     # chosen after comparing gpt-4.1-mini, gpt-5-nano and gpt-6-luna (see NOTES.md)
 MAX_CALLS = 2              # the task's budget is 2.0 per message on average; we never exceed it per message
 MAX_REPLY_CHARS = 300
 
@@ -167,9 +168,12 @@ Customer message:
 class Model:
     """Thin wrapper over OpenAI chat completions, or a mock that needs no key."""
 
-    def __init__(self, model: str, mock: bool, reasoning_effort: str = "minimal") -> None:
+    def __init__(self, model: str, mock: bool, reasoning_effort: str = "auto") -> None:
         self.model = "mock" if mock else model
         self.mock = mock
+        if reasoning_effort == "auto":
+            # the lowest setting is named differently per model family
+            reasoning_effort = "minimal" if model.startswith("gpt-5") else "none"
         self.reasoning_effort = reasoning_effort
         if not mock:
             from openai import OpenAI
@@ -365,10 +369,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Run the new engine over conversations.jsonl")
     ap.add_argument("--mock", action="store_true", help="run without an API key")
     ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", DEFAULT_MODEL))
-    ap.add_argument("--reasoning-effort", default="minimal",
-                    help="for GPT-5 and later; lowest is 'minimal' on gpt-5, 'none' on gpt-6")
+    ap.add_argument("--reasoning-effort", default="auto",
+                    help="for GPT-5 and later; 'auto' picks the lowest: 'minimal' on gpt-5, 'none' on gpt-6")
     ap.add_argument("--limit", type=int, default=0, help="only the first N messages")
-    ap.add_argument("--out", default="results/engine_outputs.jsonl")
+    ap.add_argument("--out", default="results/scratch_engine_outputs.jsonl",
+                    help="default is a scratch file, so a casual run never overwrites committed results")
     args = ap.parse_args()
 
     kb = load_english_kb()
