@@ -152,11 +152,27 @@ def check_numbers(label: dict, output: dict, kb: dict, business_numbers: set) ->
     for turn in label.get("history") or []:
         allowed.update(find_numbers(turn["text"]))       # earlier turns in the conversation
 
+    reply_numbers = find_numbers(output["reply"])
     unsupported = []
-    for n in find_numbers(output["reply"]):
-        if n not in allowed and n not in unsupported:
-            unsupported.append(n)
+    for n in reply_numbers:
+        if n in allowed or n in unsupported or is_shown_sum(n, reply_numbers, allowed):
+            continue
+        unsupported.append(n)
     return unsupported
+
+
+def is_shown_sum(n: str, reply_numbers: list[str], allowed: set) -> bool:
+    """True if n = a + b, where a and b are two DIFFERENT grounded numbers also written in the reply.
+
+    Stops the false alarm on '8,500 + 500 = 9,000' (c028), while a bare invented '7,000'
+    is still flagged (3,500 + 3,500 is not allowed: the parts must be different numbers).
+    """
+    parts = [int(x) for x in set(reply_numbers) if x in allowed and x != n]
+    for a in parts:
+        for b in parts:
+            if a != b and a + b == int(n):
+                return True
+    return False
 
 
 def load_business_numbers() -> set:
@@ -308,17 +324,20 @@ def summarise_script(rows: list[dict]) -> dict:
 # Checks 5 and 6: latency, calls, tokens, cost
 # --------------------------------------------------------------------------
 
-# USD per 1M tokens (input, output). Verify against the provider's pricing page before quoting.
+# USD per 1M tokens: (input, cached input, output). Verify against the provider's pricing page before quoting.
 PRICES = {
-    "gpt-4.1-mini": (0.40, 1.60),
-    "gpt-4.1-nano": (0.10, 0.40),
-    "mock": (0.0, 0.0),
+    "gpt-4.1-mini": (0.40, 0.10, 1.60),
+    "gpt-4.1-nano": (0.10, 0.025, 0.40),
+    "mock": (0.0, 0.0, 0.0),
 }
 
 
 def call_cost(call: dict, model: str) -> float:
-    price_in, price_out = PRICES[model]
-    return (call["input_tokens"] * price_in + call["output_tokens"] * price_out) / 1_000_000
+    """Tokens reported by the API x list price. Cached input (repeated prompt start) is cheaper."""
+    price_in, price_cached, price_out = PRICES[model]
+    cached = call.get("cached_input_tokens", 0)          # the baseline never records this, so 0
+    uncached = call["input_tokens"] - cached
+    return (uncached * price_in + cached * price_cached + call["output_tokens"] * price_out) / 1_000_000
 
 
 def p95(values: list[float]) -> float:

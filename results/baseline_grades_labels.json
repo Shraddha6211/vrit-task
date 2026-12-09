@@ -72,15 +72,12 @@
     }
   },
   "groundedness_numbers": {
-    "flagged": 3,
+    "flagged": 2,
     "of": 60,
     "flagged_ids": {
       "c001": [
         "7000",
         "7500"
-      ],
-      "c028": [
-        "9000"
       ],
       "c041": [
         "8000"
