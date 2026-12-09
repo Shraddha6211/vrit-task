@@ -193,8 +193,8 @@ class Model:
         else:
             # GPT-5 and later are reasoning models: they reject temperature=0, and their hidden
             # "thinking" tokens are billed as output, so keep the thinking to a minimum.
-            if self.reasoning_effort != "none":
-                options["reasoning_effort"] = self.reasoning_effort
+            # The lowest value differs by model: gpt-5 uses "minimal", gpt-6 uses "none".
+            options["reasoning_effort"] = self.reasoning_effort
         resp = self._client.chat.completions.create(**options)
 
         usage = resp.usage
@@ -366,7 +366,7 @@ def main() -> None:
     ap.add_argument("--mock", action="store_true", help="run without an API key")
     ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", DEFAULT_MODEL))
     ap.add_argument("--reasoning-effort", default="minimal",
-                    help="for GPT-5 and later: minimal / low / medium / high, or 'none' to not send it")
+                    help="for GPT-5 and later; lowest is 'minimal' on gpt-5, 'none' on gpt-6")
     ap.add_argument("--limit", type=int, default=0, help="only the first N messages")
     ap.add_argument("--out", default="results/engine_outputs.jsonl")
     args = ap.parse_args()
