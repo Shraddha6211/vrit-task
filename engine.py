@@ -13,7 +13,7 @@ looks at the labels.
 Usage:
     python engine.py --mock --limit 3                       # free, no API key
     python engine.py --out results/engine_outputs.jsonl     # full run, gpt-4.1-mini
-    python engine.py --model gpt-4.1-nano --out results/engine_nano_outputs.jsonl
+    python engine.py --model gpt-5-nano --out results/engine_nano_outputs.jsonl
 """
 
 from __future__ import annotations
@@ -167,9 +167,10 @@ Customer message:
 class Model:
     """Thin wrapper over OpenAI chat completions, or a mock that needs no key."""
 
-    def __init__(self, model: str, mock: bool) -> None:
+    def __init__(self, model: str, mock: bool, reasoning_effort: str = "minimal") -> None:
         self.model = "mock" if mock else model
         self.mock = mock
+        self.reasoning_effort = reasoning_effort
         if not mock:
             from openai import OpenAI
             self._client = OpenAI()
@@ -182,22 +183,34 @@ class Model:
                           "cached_input_tokens": 0, "output_tokens": len(text) // 4})
             return text
 
-        resp = self._client.chat.completions.create(
-            model=self.model,
-            temperature=0,                                  # repeatable answers
-            response_format={"type": "json_object"},        # always valid JSON
-            messages=messages,
-        )
+        options = {
+            "model": self.model,
+            "response_format": {"type": "json_object"},     # always valid JSON
+            "messages": messages,
+        }
+        if self.model.startswith("gpt-4"):
+            options["temperature"] = 0                      # repeatable answers
+        else:
+            # GPT-5 and later are reasoning models: they reject temperature=0, and their hidden
+            # "thinking" tokens are billed as output, so keep the thinking to a minimum.
+            if self.reasoning_effort != "none":
+                options["reasoning_effort"] = self.reasoning_effort
+        resp = self._client.chat.completions.create(**options)
+
         usage = resp.usage
         cached = 0
         if usage and usage.prompt_tokens_details and usage.prompt_tokens_details.cached_tokens:
             cached = usage.prompt_tokens_details.cached_tokens
+        reasoning = 0
+        if usage and usage.completion_tokens_details and usage.completion_tokens_details.reasoning_tokens:
+            reasoning = usage.completion_tokens_details.reasoning_tokens
         calls.append({
             "step": step,
             "model": self.model,
             "input_tokens": usage.prompt_tokens if usage else 0,
             "cached_input_tokens": cached,
-            "output_tokens": usage.completion_tokens if usage else 0,
+            "output_tokens": usage.completion_tokens if usage else 0,   # includes reasoning tokens
+            "reasoning_tokens": reasoning,
         })
         return resp.choices[0].message.content or "{}"
 
@@ -352,13 +365,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Run the new engine over conversations.jsonl")
     ap.add_argument("--mock", action="store_true", help="run without an API key")
     ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--reasoning-effort", default="minimal",
+                    help="for GPT-5 and later: minimal / low / medium / high, or 'none' to not send it")
     ap.add_argument("--limit", type=int, default=0, help="only the first N messages")
     ap.add_argument("--out", default="results/engine_outputs.jsonl")
     args = ap.parse_args()
 
     kb = load_english_kb()
     system_prompt = build_system_prompt(kb)
-    model = Model(args.model, args.mock)
+    model = Model(args.model, args.mock, args.reasoning_effort)
 
     records = []
     for line in CONVERSATIONS.read_text(encoding="utf-8").splitlines():

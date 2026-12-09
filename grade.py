@@ -333,12 +333,18 @@ def summarise_script(rows: list[dict]) -> dict:
 PRICES = {
     "gpt-4.1-mini": (0.40, 0.10, 1.60),
     "gpt-4.1-nano": (0.10, 0.025, 0.40),
+    "gpt-5-nano": (0.05, 0.005, 0.40),
+    # cached-input price not known: charged at the full input price, so this is an upper bound
+    "gpt-6-luna": (0.10, 0.10, 0.50),
     "mock": (0.0, 0.0, 0.0),
 }
 
 
 def call_cost(call: dict, model: str) -> float:
     """Tokens reported by the API x list price. Cached input (repeated prompt start) is cheaper."""
+    if model not in PRICES:
+        sys.exit(f"ERROR: no price for model '{model}'. Add it to PRICES in grade.py "
+                 f"(input, cached input, output per 1M tokens) from the provider's pricing page.")
     price_in, price_cached, price_out = PRICES[model]
     cached = call.get("cached_input_tokens", 0)          # the baseline never records this, so 0
     uncached = call["input_tokens"] - cached
